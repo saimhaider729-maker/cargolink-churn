@@ -51,18 +51,18 @@ cargolink-churn/
 
 ## Baseline Model & Data Leakage Experiment
 
-`src/baselineLeakage.py` evaluates a Logistic Regression classifier across three stages:
+`src/baselineLeakage.py` evaluates a classifier across three stages:
 
 | Experiment | Accuracy | Precision | Recall | ROC_AUC |
 | :--- | :--- | :--- | :--- | :--- |
-| 1. Baseline (Clean Test Set) | 0.7050 | 0.6667 | 0.3143 | 0.6943 |
+| 1. Baseline (Clean Test Set) | 0.7100 | 0.6579 | 0.3571 | 0.7162 |
 | 2. With Leaky Feature (`cancellation_reason`) | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
-| 3. Fixed Pipeline (5-Fold Stratified CV) | 0.7081 | 0.6449 | 0.3690 | 0.7304 |
+| 3. Fixed Pipeline (5-Fold Stratified CV) | 0.7000 | 0.6211 | 0.3725 | 0.6958 |
 
 ### What Happened and How It Was Fixed
 
 - **The leak:** Adding `cancellation_reason` (populated with cancellation reasons when `churned == 1` and `"active_account"` when `churned == 0`) leaked post-outcome target information into the features, inflating every metric to `1.0000`. In production before churn happens, that column is either unavailable or trivially reveals the label.
-- **The fix:** Removed `cancellation_reason` and wrapped `StandardScaler`, `OneHotEncoder(handle_unknown="ignore")`, and `LogisticRegression` inside a `scikit-learn` `Pipeline` evaluated with `StratifiedKFold(n_splits=5)` so preprocessing fits strictly inside each training fold.
+- **The fix:** Removed `cancellation_reason` and wrapped `StandardScaler`, `OneHotEncoder(handle_unknown="ignore")`, and the classifier inside a `scikit-learn` `Pipeline` evaluated with `StratifiedKFold(n_splits=5)` so preprocessing fits strictly inside each training fold.
 
 ## How to Reproduce
 
