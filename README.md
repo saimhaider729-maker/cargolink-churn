@@ -17,7 +17,8 @@ cargolink-churn/
 ├── src/
 │   ├── __init__.py
 │   ├── generate_data.py
-│   └── split_data.py
+│   ├── split_data.py
+│   └── baselineLeakage.py
 ├── .gitignore
 ├── requirements.txt
 └── README.md
@@ -48,6 +49,21 @@ cargolink-churn/
 - **Churn label:** Computed from a linear log-odds rule over recency, support tickets, booking volume, on-time delivery rate, overdue invoices, and contract type, plus Gaussian noise (`N(0, 0.55)`) passed through a sigmoid to sample binary `churned` values.
 - **Train/test split:** Stratified 80/20 split (`1,600` train, `400` test) with `random_state=42`.
 
+## Baseline Model & Data Leakage Experiment
+
+`src/baselineLeakage.py` evaluates a Logistic Regression classifier across three stages:
+
+| Experiment | Accuracy | Precision | Recall | ROC_AUC |
+| :--- | :--- | :--- | :--- | :--- |
+| 1. Baseline (Clean Test Set) | 0.7050 | 0.6667 | 0.3143 | 0.6943 |
+| 2. With Leaky Feature (`cancellation_reason`) | 1.0000 | 1.0000 | 1.0000 | 1.0000 |
+| 3. Fixed Pipeline (5-Fold Stratified CV) | 0.7081 | 0.6449 | 0.3690 | 0.7304 |
+
+### What Happened and How It Was Fixed
+
+- **The leak:** Adding `cancellation_reason` (populated with cancellation reasons when `churned == 1` and `"active_account"` when `churned == 0`) leaked post-outcome target information into the features, inflating every metric to `1.0000`. In production before churn happens, that column is either unavailable or trivially reveals the label.
+- **The fix:** Removed `cancellation_reason` and wrapped `StandardScaler`, `OneHotEncoder(handle_unknown="ignore")`, and `LogisticRegression` inside a `scikit-learn` `Pipeline` evaluated with `StratifiedKFold(n_splits=5)` so preprocessing fits strictly inside each training fold.
+
 ## How to Reproduce
 
 All files are generated deterministically using `seed=42`. Run these commands from the repository root:
@@ -71,6 +87,7 @@ All files are generated deterministically using `seed=42`. Run these commands fr
    python src/split_data.py
    ```
 
-4. **Verify outputs:**
-   - `data/raw/cargolink_accounts.csv` has `2,000` rows and `12` columns.
-   - `data/processed/train.csv` has `1,600` rows (`80%`) and `data/processed/test.csv` has `400` rows (`20%`) with stratified churn proportions.
+4. **Run the baseline, data leakage demonstration, and cross-validated pipeline:**
+   ```bash
+   python src/baselineLeakage.py
+   ```
